@@ -86,84 +86,38 @@ export function StatusBadge({ text, onBlue }: { text: string; onBlue: boolean })
   );
 }
 
-type Mark = "stop" | "arriving" | "soon";
-const MARK_TEXT: Record<Mark, string> = { stop: "停靠中", arriving: "進站中", soon: "即將進站" };
-const RANK: Record<Mark, number> = { soon: 1, arriving: 2, stop: 3 };
+type Mark = "stop" | "soon";
 
 /** 停靠站旁的即時位置標示 */
 function Here({ mark }: { mark: Mark }) {
   return (
     <Badge variant="outline" size="sm" className="self-center rounded-sm border-current bg-transparent px-1 text-current dark:bg-transparent">
       <span className="sr-only">公車</span>
-      {MARK_TEXT[mark]}
+      {mark === "stop" ? "停靠中" : "即將進站"}
     </Badge>
   );
 }
 
-/** 車在整條路線（去程接返程）上的位置；折返站算在去程最後一站 */
-function posOf(route: Route, b: LiveBus) {
-  const last = route.stops.length - 1;
-  if (b.dir === "up") return route.stops.indexOf(b.stop);
-  if (b.stop === route.turn) return last;
-  const i = route.down.indexOf(b.stop);
-  return i < 0 ? -1 : last + i;
-}
-
 /**
- * 停靠站旁的標示：
- * 車停在 A → A「停靠中」，B、C「即將進站」；車離開 A 往 B → B「進站中」，C「即將進站」。
- * 同一站有多種標示時，停靠中 > 進站中 > 即將進站。
+ * 把即時位置換成整條路線（去程接返程）上的標示：
+ * 車停在某站 → 該站「停靠中」；車離開某站往下一站 → 後面兩站「即將進站」，直到抵達下一站才改成停靠中。
  */
 function marksOf(route: Route, loop: string[], buses: LiveBus[]): (Mark | undefined)[] {
+  const last = route.stops.length - 1; // 折返站在去程最後一站
   const marks: (Mark | undefined)[] = [];
-  const put = (i: number, m: Mark) => {
-    if (i < loop.length && (!marks[i] || RANK[m] > RANK[marks[i]!])) marks[i] = m;
-  };
   for (const b of buses) {
-    const p = posOf(route, b);
-    if (p < 0) continue;
-    if (b.onStop) {
-      put(p, "stop");
-      put(p + 1, "soon");
-      put(p + 2, "soon");
-    } else {
-      put(p + 1, "arriving");
-      put(p + 2, "soon");
-    }
+    const pos = b.dir === "up" ? route.stops.indexOf(b.stop)
+      : b.stop === route.turn ? last
+      : route.down.indexOf(b.stop) < 0 ? -1 : last + route.down.indexOf(b.stop);
+    if (pos < 0) continue;
+    if (b.onStop) marks[pos] = "stop";
+    else for (const n of [pos + 1, pos + 2]) if (n < loop.length && marks[n] !== "stop") marks[n] = "soon";
   }
   return marks;
 }
 
-/**
- * 路線列右側要顯示的車輛位置：有車停在起點（行政大樓）就顯示那輛，
- * 否則顯示最接近跑完一圈、回到行政大樓的那輛。停靠中顯示所在站，行駛中顯示「往」下一站。
- */
-function leadOf(route: Route, loop: string[], buses: LiveBus[]): string | null {
-  const last = route.stops.length - 1;
-  const cands = buses
-    .map((b) => ({ b, p: posOf(route, b) }))
-    .filter(({ b, p }) => p >= 0 && (b.onStop || p + 1 < loop.length));
-  if (!cands.length) return null;
-  const lead =
-    cands.find(({ b, p }) => p === 0 && b.onStop) ??
-    cands.sort((x, y) => y.p - x.p || Number(y.b.onStop) - Number(x.b.onStop))[0];
-  const { b, p } = lead;
-  const at = b.onStop ? p : p + 1;
-  // 折返站：停在去程的折返站算去程，停在返程的折返站（1 路好漢坡有兩個站牌）算返程；行駛中往折返站算去程
-  const leg = at < last || (at === last && (!b.onStop || b.dir === "up")) ? "去程" : "返程";
-  return `${leg}：${b.onStop ? "" : "往"}${loop[at]}`;
-}
-
-function LeadBadge({ text, className }: { text: string; className?: string }) {
-  return (
-    <Badge variant="outline" size="lg" className={cn("rounded-sm border-current bg-transparent px-2 text-current dark:bg-transparent", className)}>
-      <span className="sr-only">公車位置 </span>
-      {text}
-    </Badge>
-  );
-}
-
 export function RouteRow({ route, c, open, now, buses }: { route: Route; c: Computed; open: boolean; now: number; buses?: LiveBus[] | null }) {
+  const soon = c.state === "soon";
   const closed = c.state === "closed";
 
   const notYet = route.isDemand && c.isClosed && now < 450;
@@ -172,16 +126,13 @@ export function RouteRow({ route, c, open, now, buses }: { route: Route; c: Comp
 
   const big = c.isClosed ? "--:--" : route.isDemand ? "機動發車" : c.bus!;
 
+  const sub = soon ? "text-primary-foreground/75" : "text-muted-foreground";
+
   // 停靠站列出完整路線：去程接返程（返程第一站就是折返站，不重複）
   const loop = [...route.stops, ...route.down.slice(1)];
   // 即時動態：收班時不顯示
   const mine = !c.isClosed && buses ? buses.filter((b) => b.no === route.no) : null;
   const marks = mine ? marksOf(route, loop, mine) : [];
-  const lead = mine ? leadOf(route, loop, mine) : null;
-
-  // 有車在跑，或即將發車，整列標藍（是否展開由頁面決定）
-  const soon = !closed && (c.state === "soon" || (mine?.length ?? 0) > 0);
-  const sub = soon ? "text-primary-foreground/75" : "text-muted-foreground";
 
   return (
     <AccordionItem
@@ -200,17 +151,20 @@ export function RouteRow({ route, c, open, now, buses }: { route: Route; c: Comp
       >
         <RouteNo no={route.no} tone={closed ? "closed" : soon ? "reverse" : "solid"} />
         <span className="grid min-w-0 flex-1 leading-snug">
-          <span className={cn("whitespace-nowrap text-sm", sub)}>
-            {route.name}
-            {!closed && <>（{c.queue}）</>}
-          </span>
-          <span className="whitespace-nowrap text-lg font-bold">{route.dest}</span>
-          {/* 窄螢幕右側放不下，車輛位置改放在目的地下面 */}
-          {open && lead && <LeadBadge text={lead} className="mt-1 justify-self-start min-[420px]:hidden" />}
+          <span className={cn("text-sm", sub)}>{route.name}</span>
+          <span className="text-lg font-bold">{route.dest}</span>
         </span>
         <span className="grid justify-items-end">
-          {open && lead ? (
-            <LeadBadge text={lead} className="hidden min-[420px]:inline-flex" />
+          {open ? (
+            <Badge
+              variant="outline"
+              size="lg"
+              className={cn(
+                "rounded-sm border-current bg-transparent px-2 text-current dark:bg-transparent",
+              )}
+            >
+              {c.queue}
+            </Badge>
           ) : (
             <span
               className={cn(
@@ -274,6 +228,11 @@ export function RouteRow({ route, c, open, now, buses }: { route: Route; c: Comp
               );
             })}
           </ol>
+          {route.stopNote && (
+            <p className={cn("mt-2 text-sm leading-6", sub)}>
+              <Phr text={route.stopNote} />
+            </p>
+          )}
         </div>
       </AccordionPanel>
     </AccordionItem>
@@ -453,6 +412,18 @@ const RIDE: { k: string; key?: boolean; body: ReactNode }[] = [
     ),
   },
   { k: "補班日", body: <Phr text="遇行政院人事行政總處補行上班日，依平常上課日班表行駛。" /> },
+  { k: "無障礙", key: true, body: <Phr text="車號 KKA-0967 為無障礙公車，可由公車動態系統查詢車號。" /> },
+  { k: "禮讓座位", body: <Phr text="請禮讓座位給有需要的人（如退休人員）。" /> },
+  {
+    k: "聯絡電話",
+    body: (
+      <ul className="grid list-none gap-2">
+        <li><Nw>校內服務電話：</Nw><a className="whitespace-nowrap text-brand-ink underline underline-offset-4" href="tel:+886229393091,62108">29393091 分機 62108</a></li>
+        <li><Nw>欣欣客運客服專線：</Nw><a className="whitespace-nowrap text-brand-ink underline underline-offset-4" href="tel:+886223699696,245">23699696 轉 245</a></li>
+      </ul>
+    ),
+  },
+  { k: "異動公告", body: <Phr text="行車路線及時刻表如有更動，將公佈於總務處網頁。" /> },
 ];
 
 /* ---------- 頁面 ---------- */
@@ -478,15 +449,12 @@ export default function App() {
 
   const routes = isWeekend ? BUS_DATA.weekend : BUS_DATA.weekday;
   const computed = useMemo(() => routes.map((r) => ({ r, c: compute(r, isWeekend, now) })), [routes, isWeekend, now]);
+  const openIds = computed.filter(({ r, c }) => !(manual[r.id] ?? c.autoCollapsed)).map(({ r }) => r.id);
   const running = computed.filter(({ c }) => !c.isClosed).map(({ r }) => r.no);
 
   // 有路線營運時才抓即時動態；測試模式改用模擬位置，因為真實資料對不上測試時間
   const real = useLive(running.length > 0 && !override.on);
   const buses = override.on ? mockLive(computed.filter(({ c }) => !c.isClosed).map(({ r }) => r), now) : real?.buses ?? null;
-
-  // 有車在跑才自動展開；使用者手動開合過就照使用者的
-  const hasLive = (r: Route, c: Computed) => !c.isClosed && !!buses?.some((b) => b.no === r.no);
-  const openIds = computed.filter(({ r, c }) => manual[r.id] ?? hasLive(r, c)).map(({ r }) => r.id);
 
   const today: Mode = isWeekend ? "weekend" : "weekday";
   const mode = infoMode ?? today;
@@ -596,7 +564,7 @@ export default function App() {
           <AccordionTrigger className="items-center rounded-none px-5 py-5 focus-visible:ring-inset [&>[data-slot=accordion-indicator]]:size-5 [&>[data-slot=accordion-indicator]]:translate-y-0">
             <span className="grid gap-1">
               <span className="font-serif text-2xl font-bold leading-tight text-brand-ink dark:text-foreground">乘車資訊</span>
-              <span className="text-sm font-normal text-muted-foreground">收費、搭乘對象、停駛、補班日</span>
+              <span className="text-sm font-normal text-muted-foreground">收費、停駛、無障礙公車、聯絡電話</span>
             </span>
           </AccordionTrigger>
           <AccordionPanel className="select-text px-5 pb-6 text-base text-foreground">

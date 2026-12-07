@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 
 const BASE = "https://tcgbusfs.blob.core.windows.net/blobbus/";
-const POLL_MS = 10_000;
+const POLL_MS = 20_000;
 const GPS_MAX_AGE = 3 * 60_000; // 車機超過 3 分鐘沒回報就當作離線
 const STOP_MAX_AGE = 5 * 60_000; // 停靠站紀錄超過 5 分鐘就不顯示位置
 
@@ -64,7 +64,7 @@ export function mockLive(routes: { no: string; stops: string[]; down: string[] }
   ]);
 }
 
-/** 營運時間內、頁面在前景時每 10 秒更新；抓不到或瀏覽器不支援時回傳 null，頁面照原本的班表顯示 */
+/** 營運時間內、頁面在前景時每 20 秒更新；抓不到或瀏覽器不支援時回傳 null，頁面照原本的班表顯示 */
 export function useLive(enabled: boolean): Live {
   const [live, setLive] = useState<Live>(null);
   useEffect(() => {
