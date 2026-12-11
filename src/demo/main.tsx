@@ -52,14 +52,60 @@ const MODE_TABS = [
 // 停靠中、進站中＝車就在這站，用政大紅；將進站＝還沒到，用政大藍
 const BADGE: Record<Status, string> = { 停靠中: "bg-[var(--red)]", 進站中: "bg-[var(--red)]", 將進站: "bg-[var(--blue)]" };
 
-function Card({ r, dir, onDir, cardRef }: { r: Route; dir: Dir; onDir: (d: Dir) => void; cardRef: (el: HTMLDivElement | null) => void }) {
+// 純 CSS 版的方向切換與標籤：外觀與玻璃版相近，但不佔 WebGL 與背景重畫。
+// 滑動中、以及不是目前路線的卡片都用這一版，停穩後目前這張才換成玻璃版。
+function PlainDirTabs({ label, value, onChange }: { label: string; value: Dir; onChange: (d: Dir) => void }) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="flex w-full items-center gap-1 rounded-full bg-black/[0.05] p-1 dark:bg-white/[0.08]"
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          onChange(e.key === "ArrowLeft" ? "up" : "dn");
+        }
+      }}
+    >
+      {DIR_TABS.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={o.value === value}
+          tabIndex={o.value === value ? 0 : -1}
+          onClick={() => onChange(o.value)}
+          className={`h-10 flex-1 cursor-pointer rounded-full text-sm font-semibold select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] focus-visible:outline-none ${
+            o.value === value ? "bg-white text-neutral-900 dark:bg-neutral-700 dark:text-white" : "text-neutral-500 dark:text-neutral-400"
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PlainBadge({ status }: { status: Status }) {
+  return (
+    <span className={`inline-flex h-5 w-[76px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ${BADGE[status]}`}>{status}</span>
+  );
+}
+
+function Card({
+  r, dir, onDir, cardRef, rich,
+}: {
+  r: Route; dir: Dir; onDir: (d: Dir) => void; cardRef: (el: HTMLDivElement | null) => void; rich: boolean;
+}) {
   const stops = r[dir];
   const here = r.here[dir];
   return (
+    // 有色玻璃：只用卡片自己的底色，不讀背後的畫面，所以滑動時不會每幀重畫背景
     <GlassCard
+      material="tinted"
       aria-label={`政大 ${r.no} 路`}
       role="group"
-      className="rounded-[31px] p-[19px] will-change-transform"
+      className="rounded-[31px] border border-black/5 bg-white p-[19px] text-neutral-900 will-change-transform dark:border-white/15 dark:bg-[#0d1930] dark:text-white"
       style={{ transformOrigin: "50% 0" }}
     >
       <div ref={cardRef}>
@@ -77,7 +123,11 @@ function Card({ r, dir, onDir, cardRef }: { r: Route; dir: Dir; onDir: (d: Dir) 
         </div>
 
         {/* 每張卡片各自的去程／返程（玻璃鏡片會滑過去） */}
-        <GlassTabs aria-label={`政大 ${r.no} 路方向`} size="lg" value={dir} onValueChange={onDir} options={DIR_TABS} className="w-full *:flex-1" />
+        {rich ? (
+          <GlassTabs aria-label={`政大 ${r.no} 路方向`} size="lg" value={dir} onValueChange={onDir} options={DIR_TABS} className="w-full *:flex-1" />
+        ) : (
+          <PlainDirTabs label={`政大 ${r.no} 路方向`} value={dir} onChange={onDir} />
+        )}
 
         <p className="mt-2.5 mb-0.5 text-[13px] opacity-70">
           {stops[0]} → {stops[stops.length - 1]}・{stops.length} 站
@@ -88,11 +138,14 @@ function Card({ r, dir, onDir, cardRef }: { r: Route; dir: Dir; onDir: (d: Dir) 
               <li key={s} className="flex min-h-10 items-center gap-2.5 border-b border-[var(--line)] text-base last:border-b-0">
                 <i className="w-4 text-xs not-italic tabular-nums opacity-60">{k + 1}</i>
                 <span className="flex-1 whitespace-nowrap">{s}</span>
-                {here[k] && (
-                  <GlassBadge className={`w-[76px] text-white ${BADGE[here[k]]}`} dotColor="rgb(255 255 255 / .6)">
-                    {here[k]}
-                  </GlassBadge>
-                )}
+                {here[k] &&
+                  (rich ? (
+                    <GlassBadge className={`w-[76px] text-white ${BADGE[here[k]]}`} dotColor="rgb(255 255 255 / .6)">
+                      {here[k]}
+                    </GlassBadge>
+                  ) : (
+                    <PlainBadge status={here[k]} />
+                  ))}
               </li>
             ))}
           </ol>
@@ -108,6 +161,7 @@ function App() {
   const [route, setRoute] = useState(1);
   const [dirs, setDirs] = useState<Dir[]>(() => R.map(() => "up"));
   const [mode, setMode] = useState<Mode>("fit");
+  const [moving, setMoving] = useState(false);
 
   const viewport = useRef<HTMLDivElement>(null);
   const inner = useRef<(HTMLDivElement | null)[]>([]);
@@ -117,26 +171,39 @@ function App() {
   const modeRef = useRef<Mode>(mode);
   modeRef.current = mode;
 
-  // 卡片自然高度＝內容高度＋上下內距 19×2
-  const measure = () => inner.current.forEach((e, i) => e && (H.current[i] = e.offsetHeight + 38));
+  // 卡片自然高度＝內容高度＋上下（內距 19＋邊框 1）×2
+  const measure = () => inner.current.forEach((e, i) => e && (H.current[i] = e.offsetHeight + 40));
 
-  // 外框高度：貼合模式時在相鄰兩張卡片的高度之間依滑動位置線性插值；固定模式取最高
+  // 外框高度：貼合模式時在相鄰兩張卡片的高度之間依滑動位置線性插值；固定模式取最高。
+  // 每一項都先和上次寫入的值比對，沒有變就不寫：停下來的那幾幀不再觸發版面重算，玻璃也不必重量位置。
+  const last = useRef({ h: -1, min: "", clip: ["", "", ""], op: ["", "", ""], tf: ["", "", ""] });
   const fit = useCallback((p: number) => {
     const q = Math.min(2, Math.max(0, p));
     const h = H.current;
     const max = Math.max(...h);
-    const height = modeRef.current === "max" ? max : h.reduce((s, hi, i) => s + (1 - Math.min(1, Math.abs(q - i))) * hi, 0);
-    if (viewport.current) viewport.current.style.height = `${height}px`;
+    const m = modeRef.current;
+    const height = m === "max" ? max : h.reduce((sum, hi, i) => sum + (1 - Math.min(1, Math.abs(q - i))) * hi, 0);
+    const L = last.current;
+    if (viewport.current && Math.abs(height - L.h) >= 0.25) {
+      L.h = height;
+      viewport.current.style.height = `${height.toFixed(1)}px`;
+    }
+    const min = m === "max" ? `${max}px` : "";
     slides.current.forEach((s, i) => {
       const card = s?.firstElementChild as HTMLElement | null;
       if (!s || !card) return;
-      card.style.minHeight = modeRef.current === "max" ? `${max}px` : "";
+      if (L.min !== min) card.style.minHeight = min;
       // 比外框高的卡片（滑走中的長卡片）在外框底部切齊；放得下的卡片多留 60px 給玻璃的陰影。
       // 兩者之間連續過渡，卡片剛好等高時不會突然冒出或吃掉陰影。
-      const d = (modeRef.current === "max" ? max : h[i]) - height;
+      const d = (m === "max" ? max : h[i]) - height;
       const bottom = d <= 0 ? -60 : d - 60 * Math.max(0, 1 - d / 20);
-      s.style.clipPath = `inset(-60px -60px ${bottom}px -60px)`;
+      const clip = `inset(-60px -60px ${bottom.toFixed(1)}px -60px)`;
+      if (L.clip[i] !== clip) {
+        L.clip[i] = clip;
+        s.style.clipPath = clip;
+      }
     });
+    L.min = min;
   }, []);
 
   const animate = () => {
@@ -156,8 +223,16 @@ function App() {
       const card = el?.firstElementChild as HTMLElement | null;
       if (!card) return;
       const t = Math.min(1, Math.abs(p - i));
-      card.style.opacity = String(1 - 0.45 * t);
-      card.style.transform = `scale(${1 - 0.03 * t})`;
+      const op = (Math.round((1 - 0.45 * t) * 200) / 200).toString();
+      const tf = `scale(${(Math.round((1 - 0.03 * t) * 1000) / 1000).toString()})`;
+      if (last.current.op[i] !== op) {
+        last.current.op[i] = op;
+        card.style.opacity = op;
+      }
+      if (last.current.tf[i] !== tf) {
+        last.current.tf[i] = tf;
+        card.style.transform = tf;
+      }
     });
     fit(p);
   }, [api, fit]);
@@ -165,11 +240,14 @@ function App() {
   useEffect(() => {
     if (!api) return;
     const onSelect = () => setRoute(api.selectedScrollSnap());
-    api.on("select", onSelect).on("scroll", onScroll).on("reInit", onScroll);
+    // 開始動就切成純 CSS 版；停穩（settle）後目前這張才換回玻璃版
+    const onMove = () => setMoving(true);
+    const onSettle = () => setMoving(false);
+    api.on("select", onSelect).on("scroll", onScroll).on("reInit", onScroll).on("scroll", onMove).on("settle", onSettle);
     onSelect();
     onScroll();
     return () => {
-      api.off("select", onSelect).off("scroll", onScroll).off("reInit", onScroll);
+      api.off("select", onSelect).off("scroll", onScroll).off("reInit", onScroll).off("scroll", onMove).off("settle", onSettle);
     };
   }, [api, onScroll]);
 
@@ -237,6 +315,7 @@ function App() {
                 <Card
                   r={r}
                   dir={dirs[i]}
+                  rich={!moving && i === route}
                   cardRef={(el) => { inner.current[i] = el; }}
                   onDir={(d) => {
                     animate();
