@@ -86,12 +86,6 @@ function PlainDirTabs({ label, value, onChange }: { label: string; value: Dir; o
   );
 }
 
-function PlainBadge({ status }: { status: Status }) {
-  return (
-    <span className={`inline-flex h-5 w-[76px] shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white ${BADGE[status]}`}>{status}</span>
-  );
-}
-
 // 玻璃版與純 CSS 版的交叉淡入（draws：玻璃版是否要等引擎畫出第一幀）：純 CSS 版一直在底下。玻璃版掛上後要等引擎畫出第一幀
 // （元件會在自己身上標 data-glass-ready）才淡入，同時純 CSS 版淡出，所以不會看到突然冒出來。
 // 玻璃版移除時（開始滑動）純 CSS 版立刻回到 100%，不做過渡，避免兩邊都半透明的空窗。
@@ -182,17 +176,11 @@ function Card({
               <li key={s} className="flex min-h-10 items-center gap-2.5 border-b border-[var(--line)] text-base last:border-b-0">
                 <i className="w-4 text-xs not-italic tabular-nums opacity-60">{k + 1}</i>
                 <span className="flex-1 whitespace-nowrap">{s}</span>
+                {/* 狀態標籤永遠是玻璃版，不與純 CSS 版切換，避免效果斷層 */}
                 {here[k] && (
-                  <Crossfade
-                    rich={rich}
-                    className="shrink-0"
-                    plain={<PlainBadge status={here[k]} />}
-                    glass={
-                      <GlassBadge className={`w-[76px] text-white ${BADGE[here[k]]}`} dotColor="rgb(255 255 255 / .6)">
-                        {here[k]}
-                      </GlassBadge>
-                    }
-                  />
+                  <GlassBadge className={`w-[76px] shrink-0 text-white ${BADGE[here[k]]}`} dotColor="rgb(255 255 255 / .6)">
+                    {here[k]}
+                  </GlassBadge>
                 )}
               </li>
             ))}
