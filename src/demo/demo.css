@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* 示範頁：深色跟著系統（Liquid Glass 元件的 dark: 也跟著系統） */
+:root {
+  --bg: #f6f5f3;
+  --ink: #23417d;
+  --muted: #5e5b57;
+  --line: rgb(0 0 0 / 0.08);
+  --blue: #23417d;
+  --red: #be3c32;
+  --amber: #d99a1e;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #080e1c;
+    --ink: #b2bcd2;
+    --muted: #a1a3a9;
+    --line: rgb(255 255 255 / 0.1);
+    --blue: #3b5fa8;
+    --red: #d4574c;
+    --amber: #e0a526;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 外框高度：滑動時逐格寫入、不加過渡；切換去程／返程或模式時才短暫加上過渡 */
+.viewport.anim {
+  transition: height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .viewport.anim {
+    transition: none;
+  }
+  .panel {
+    animation: none !important;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel {
+    animation: fadein 0.2s ease-out;
+  }
+}
+@keyframes fadein {
+  from {
+    opacity: 0;
+  }
+}
