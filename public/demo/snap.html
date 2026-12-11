@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>卡片示範 · 原生捲動</title>
-<meta name="claude:search" content="校車三條路線（1、2、3 路）做成可左右滑動的卡片示範頁，使用 Embla Carousel。每張卡片顯示去程與返程的停靠站與即時位置標示，內容為示範資料。配色沿用政大藍，支援淺色與深色模式。">
+<meta name="claude:search" content="校車三條路線（1、2、3 路）做成可左右滑動的卡片示範頁。每張卡片各自有去程與返程切換，三張卡片高度不一致，外框高度會跟著滑動連續變化。內容為示範資料，配色沿用政大藍，支援淺色與深色模式。">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
-:root{--f:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--bg:#f6f5f3;--card:#fff;--fg:#000;--muted:#5e5b57;--blue:#23417d;--ink:#23417d;--line:#e4e0da;--chip:#eef1f7}
-@media (prefers-color-scheme:dark){:root{--bg:#080e1c;--card:#0d1930;--fg:#fff;--muted:#a1a3a9;--ink:#b2bcd2;--line:#1d2c4c;--chip:#13213d}}
+:root{--f:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;--bg:#f6f5f3;--card:#fff;--fg:#000;--muted:#5e5b57;--blue:#23417d;--ink:#23417d;--line:#e4e0da;--chip:#eef1f7;--focus:#FFDD00}
+@media (prefers-color-scheme:dark){:root{--bg:#080e1c;--card:#0d1930;--fg:#fff;--muted:#a1a3a9;--ink:#b2bcd2;--line:#1d2c4c;--chip:#13213d;--blue:#3b5fa8}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f);padding:max(env(safe-area-inset-top),16px) 0 max(env(safe-area-inset-bottom),24px)}
+:focus-visible{outline:3px solid #0B0C0C;outline-offset:2px;box-shadow:0 0 0 6px var(--focus)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -20,20 +21,19 @@ header{padding:8px 20px 14px}
 h1{margin:0;font-size:22px;color:var(--ink)}
 header p{margin:4px 0 0;font-size:13px;color:var(--muted)}
 .tabs{display:flex;gap:8px;padding:0 20px 14px}
-.tab{flex:1;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;padding:9px 0;font:700 15px var(--f);cursor:pointer;transition:background .2s,color .2s}
+.tab{flex:1;min-height:44px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;font:700 15px var(--f);cursor:pointer;transition:background .2s,color .2s}
 .tab[aria-selected=true]{background:var(--blue);border-color:var(--blue);color:#fff}
 </style>
-<header><h1>恩嘻嘻優校車在哪裡</h1><p>左右滑動切換路線（原生捲動版）</p><p class="sw">比較：<a href="./">Embla 版</a>｜<a href="./snap.html">原生捲動版</a></p></header>
-<div class="tabs" role="tablist" id="tabs"></div>
+<header><h1>恩嘻嘻優校車在哪裡</h1><p>左右滑動切換路線（原生捲動）</p><p class="sw">比較：<a href="./">Embla 版</a>｜<a href="./snap.html">原生捲動版</a></p></header>
+<div class="tabs" role="tablist" aria-label="路線" id="tabs"></div>
 <style>
-.embla{overflow:hidden}
-.embla{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-padding:0 6%}
-.embla::-webkit-scrollbar{display:none}
-.embla__container{display:contents}
-.embla__slide{flex:0 0 88%;min-width:0;padding-left:12px;scroll-snap-align:center;scroll-snap-stop:always}
+/* 外框：高度由 JS 依滑動位置在相鄰卡片的高度之間連續插值；卡片依內容自然高度、靠上對齊，不撐成一樣高 */
+.embla{overflow:hidden;overscroll-behavior-x:contain}
+.embla.anim{transition:height .3s cubic-bezier(.4,0,.2,1)}
+.embla__slide{flex:0 0 88%;min-width:0;padding-left:12px}
 .embla__slide:first-child{padding-left:20px}
-.embla__slide:last-child{padding-right:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 18px 20px;height:100%;will-change:transform,opacity;opacity:.55;transform:scale(.97)}
+.embla__slide:last-child{margin-right:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px 18px 20px;will-change:transform,opacity;opacity:.55;transform:scale(.97);transform-origin:50% 0}
 .top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
 .no{width:46px;height:46px;border-radius:12px;background:var(--blue);color:#fff;display:grid;place-items:center;font:700 24px var(--f)}
 .top b{display:block;font-size:17px}
@@ -41,22 +41,36 @@ header p{margin:4px 0 0;font-size:13px;color:var(--muted)}
 .next{margin-left:auto;text-align:right}
 .next em{font-style:normal;display:block;font-size:12px;color:var(--muted)}
 .next strong{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
-.cols{display:grid;grid-template-columns:1.15fr 1fr;gap:12px}
-.cols h3{margin:0 0 8px;font-size:13px;color:var(--ink);letter-spacing:.08em}
+/* 去程 / 返程 切換：每張卡片各自獨立 */
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--chip);border-radius:14px}
+.sb{min-height:44px;border:0;background:transparent;color:var(--ink);border-radius:10px;font:700 15px var(--f);cursor:pointer;transition:background .2s,color .2s}
+.sb[aria-selected=true]{background:var(--blue);color:#fff}
+.sub{margin:10px 0 2px;font-size:13px;color:var(--muted)}
 ol{list-style:none;margin:0;padding:0}
-li{display:flex;align-items:center;gap:6px;min-height:34px;font-size:15px;border-bottom:1px solid var(--line)}
+li{display:flex;align-items:center;gap:10px;min-height:40px;font-size:16px;border-bottom:1px solid var(--line)}
 li:last-child{border-bottom:0}
-li i{font-style:normal;width:14px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+li i{font-style:normal;width:16px;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
 li .t{flex:1;white-space:nowrap}
-.badge{margin-left:auto;font-size:10.5px;font-weight:700;border:1px solid currentColor;border-radius:4px;padding:0 4px;white-space:nowrap;color:var(--ink)}
-.note{margin:10px 0 0;font-size:12px;color:var(--muted)}
-.dots{display:flex;justify-content:center;gap:8px;margin-top:16px}
-.dot{width:8px;height:8px;border-radius:99px;border:0;padding:0;background:var(--line);transition:width .25s,background .25s;cursor:pointer}
-.dot[aria-current=true]{width:24px;background:var(--blue)}
-.foot{margin:18px 20px 0;font-size:12px;color:var(--muted);text-align:center}
+.badge{margin-left:auto;font-size:11px;font-weight:700;border:1px solid currentColor;border-radius:4px;padding:0 5px;white-space:nowrap;color:var(--ink)}
+.note{margin:8px 0 0;font-size:13px;color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.panel{animation:fadein .2s ease-out}@keyframes fadein{from{opacity:0}}}
+.dots{display:flex;justify-content:center;gap:0;margin-top:8px}
+.dot{width:44px;height:44px;border:0;padding:0;background:transparent;cursor:pointer;display:grid;place-items:center}
+.dot::before{content:"";width:8px;height:8px;border-radius:99px;background:var(--line);transition:width .25s,background .25s}
+.dot[aria-current=true]::before{width:24px;background:var(--blue)}
+.mode{display:flex;justify-content:center;gap:8px;margin:6px 20px 0}
+.mode button{min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;font:500 14px var(--f);cursor:pointer}
+.mode button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.foot{margin:12px 20px 0;font-size:12px;color:var(--muted);text-align:center}
+.embla{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;align-items:flex-start;scroll-padding:0 6%}
+.embla::-webkit-scrollbar{display:none}
+.embla__container{display:contents}
+.embla__slide{scroll-snap-align:center;scroll-snap-stop:always}
+.embla__slide:last-child{margin-right:0;padding-right:20px}
 </style>
 <div class="embla" id="embla"><div class="embla__container" id="slides"></div></div>
 <div class="dots" id="dots"></div>
+<div class="mode" role="group" aria-label="外框高度"><button data-mode="fit" aria-pressed="true">高度貼合卡片</button><button data-mode="max" aria-pressed="false">固定最高</button></div>
 <p class="foot">示範資料：站名取自現有班表，位置標示為假資料。</p>
 <style>
 /* ── 圓角系統：同心 + 連續圓角（放在所有樣式之後以覆蓋原本的圓角）── */
@@ -65,50 +79,88 @@ li .t{flex:1;white-space:nowrap}
   --min:6px;        /* 同心最小半徑 */
   --r-card:31px;    /* 卡片外框：31 − 19 = 12，路線號碼方塊維持 12px 且同心 */
   --pad-card:19px;  /* = 邊框 1 + 內距 18（上與左右相同，才是完全同心）；改卡片內距時要一起改 */
-  --r-control:10px; /* 按鈕類 */
+  --r-seg:14px;     /* 去程／返程切換底座 */
+  --pad-seg:4px;    /* 底座內距，按鈕半徑 = 14 − 4 = 10（同心）*/
+  --r-control:10px; /* 路線按鈕、模式按鈕 */
   --r-chip:4px;     /* 小標籤 */
 }
 @supports (corner-shape: squircle){
   /* 半徑乘上 --k: 1.6，讓曲線長度接近 iOS 的 continuous corner */
   :root{--k:1.6}
-  .card,.card .no,.tab,.badge{corner-shape:squircle}
+  .card,.card .no,.seg,.sb,.tab,.mode button,.badge{corner-shape:squircle}
 }
 .card{--r:var(--r-card);--pad:var(--pad-card);border-radius:calc(var(--r) * var(--k))}
-/* 第 1 層：--r、--pad 由 .card 繼承，不自我參照 */
 .card .no{border-radius:calc(max(var(--r) - var(--pad), var(--min)) * var(--k))}
-.tab{border-radius:calc(var(--r-control) * var(--k))}
+.seg{--r:var(--r-seg);--pad:var(--pad-seg);border-radius:calc(var(--r) * var(--k))}
+.seg .sb{border-radius:calc(max(var(--r) - var(--pad), var(--min)) * var(--k))}
+.tab,.mode button{border-radius:calc(var(--r-control) * var(--k))}
 .badge{border-radius:calc(var(--r-chip) * var(--k))}
-/* .dot 維持 99px 膠囊，不加 corner-shape */
+/* .dot 維持膠囊，不加 corner-shape */
 </style>
+
 <script>
+// ── 資料：站名取自現有班表；h 的索引是第幾站（0 起算）──
 const R=[
  {no:"1",dest:"往 好漢坡",next:"隨叫隨到",nl:"發車方式",
   up:["行政大樓","百年樓","藝文中心","好漢坡"],dn:["好漢坡","藝文中心","百年樓","行政大樓"],
-  here:{u:{1:"停靠中"},d:{}}},
+  here:{up:{1:"停靠中"},dn:{}}},
  {no:"2",dest:"往 六期運動場",next:"09:20",nl:"下一班",
   up:["行政大樓","百年樓","藝文中心","好漢坡","自強一二三舍","山居學習中心","自強十舍","研創中心","六期運動場"],
   dn:["六期運動場","研創中心","好漢坡","藝文中心","百年樓","行政大樓"],
-  here:{u:{2:"即將進站"},d:{2:"進站中"}},note:"返程不經山居學習中心、自強十舍。"},
+  here:{up:{2:"將進站"},dn:{2:"進站中"}},noteDn:"返程不經山居學習中心、自強十舍。"},
  {no:"3",dest:"往 山居學習中心",next:"09:30",nl:"下一班",
   up:["行政大樓","百年樓","藝文中心","好漢坡","自強一二三舍","山居學習中心"],
-  dn:["山居學習中心","好漢坡","藝文中心","百年樓","行政大樓"],here:{u:{},d:{1:"停靠中"}}}
+  dn:["山居學習中心","好漢坡","藝文中心","百年樓","行政大樓"],here:{up:{},dn:{1:"停靠中"}}}
 ];
-const col=(t,a,h)=>`<div><h3>${t}</h3><ol>${a.map((s,i)=>`<li><i>${i+1}</i><span class="t">${s}</span>${h[i]?`<span class="badge">${h[i]}</span>`:""}</li>`).join("")}</ol></div>`;
-slides.innerHTML=R.map(r=>`<div class="embla__slide"><section class="card"><div class="top"><div class="no">${r.no}</div><div><b>政大 ${r.no} 路</b><span>${r.dest}</span></div><div class="next"><em>${r.nl}</em><strong>${r.next}</strong></div></div><div class="cols">${col("去程",r.up,r.here.u)}${col("返程",r.dn,r.here.d)}</div>${r.note?`<p class="note">${r.note}</p>`:""}</section></div>`).join("");
-tabs.innerHTML=R.map((r,i)=>`<button class="tab" role="tab" data-i="${i}">${r.no} 路</button>`).join("");
+const st=R.map(()=> "up");            // 每張卡片各自記住目前是去程還是返程
+const NAME={up:"去程",dn:"返程"};
+slides.innerHTML=R.map((r,i)=>`<div class="embla__slide"><section class="card" aria-label="政大 ${r.no} 路"><div class="in">
+ <div class="top"><div class="no">${r.no}</div><div><b>政大 ${r.no} 路</b><span>${r.dest}</span></div><div class="next"><em>${r.nl}</em><strong>${r.next}</strong></div></div>
+ <div class="seg" role="tablist" aria-label="政大 ${r.no} 路方向"><button class="sb" role="tab" data-card="${i}" data-dir="up">去程</button><button class="sb" role="tab" data-card="${i}" data-dir="dn">返程</button></div>
+ <p class="sub"></p><div class="panel" role="tabpanel"></div></div></section></div>`).join("");
+const tabs_=R.map((r,i)=>`<button class="tab" role="tab" data-i="${i}">${r.no} 路</button>`);tabs.innerHTML=tabs_.join("");
 dots.innerHTML=R.map((r,i)=>`<button class="dot" aria-label="第 ${r.no} 路" data-i="${i}"></button>`).join("");
 const tb=[...document.querySelectorAll(".tab")],dt=[...document.querySelectorAll(".dot")];
-const sl=[...document.querySelectorAll(".embla__slide")],cards=[...document.querySelectorAll(".card")];
-const center=el=>el.offsetLeft+el.offsetWidth/2-embla.clientWidth/2;
-let cur=-1,raf=0;
-function frame(){raf=0;const x=embla.scrollLeft,g=(center(sl[1])-center(sl[0]))||1;let best=0,bd=1e9;
- for(let i=0;i<sl.length;i++){const d=Math.abs(x-center(sl[i])),t=Math.min(1,d/g),c=cards[i].style;c.opacity=1-.45*t;c.transform="scale("+(1-.03*t)+")";if(d<bd){bd=d;best=i}}
- if(best!==cur){cur=best;tb.forEach((b,k)=>b.setAttribute("aria-selected",k===best));dt.forEach((b,k)=>k===best?b.setAttribute("aria-current","true"):b.removeAttribute("aria-current"))}}
+const sl=[...document.querySelectorAll(".embla__slide")],cards=[...document.querySelectorAll(".card")],ins=[...document.querySelectorAll(".in")];
+function paint(i){const r=R[i],d=st[i],a=r[d],h=r.here[d],c=cards[i];
+ c.querySelectorAll(".sb").forEach(b=>b.setAttribute("aria-selected",b.dataset.dir===d));
+ c.querySelector(".sub").textContent=`${a[0]} → ${a[a.length-1]}・${a.length} 站`;
+ c.querySelector(".panel").innerHTML=`<ol>${a.map((s,k)=>`<li><i>${k+1}</i><span class="t">${s}</span>${h[k]?`<span class="badge">${h[k]}</span>`:""}</li>`).join("")}</ol>${d==="dn"&&r.noteDn?`<p class="note">${r.noteDn}</p>`:""}`}
+R.forEach((_,i)=>paint(i));
+
+// ── 高度：卡片自然高度 H[i]；外框高度依滑動位置在相鄰卡片之間線性插值 ──
+const H=[0,0,0];let mode="fit",pos=1,animT=0;
+const chrome=(()=>{const s=getComputedStyle(cards[0]);return parseFloat(s.paddingTop)+parseFloat(s.paddingBottom)+parseFloat(s.borderTopWidth)+parseFloat(s.borderBottomWidth)})();
+function measure(){ins.forEach((e,i)=>H[i]=e.offsetHeight+chrome)}
+function fit(p){ // p：0~2 的連續位置（0＝第 1 張卡片置中，2＝第 3 張）
+ const q=Math.min(2,Math.max(0,p));let h=0;
+ if(mode==="max")h=Math.max(...H);else for(let i=0;i<3;i++)h+=(1-Math.min(1,Math.abs(q-i)))*H[i];
+ embla.style.height=h+"px";cards.forEach(c=>c.style.minHeight=mode==="max"?h-0+"px":"")}
+function relayout(animate){measure();if(animate){embla.classList.add("anim");clearTimeout(animT);animT=setTimeout(()=>embla.classList.remove("anim"),350)}fit(pos)}
+new ResizeObserver(()=>{measure();fit(pos)}).observe(slides);ins.forEach(e=>new ResizeObserver(()=>{measure();fit(pos)}).observe(e));
+
+// ── 操作 ──
+document.addEventListener("click",e=>{
+ const m=e.target.closest("[data-mode]");if(m){mode=m.dataset.mode;document.querySelectorAll("[data-mode]").forEach(b=>b.setAttribute("aria-pressed",b===m));cards.forEach(c=>c.style.minHeight="");relayout(true);return}
+ const s=e.target.closest("[data-dir]");if(s){const i=+s.dataset.card;if(st[i]===s.dataset.dir)return;st[i]=s.dataset.dir;embla.classList.add("anim");paint(i);relayout(true);return}
+ const b=e.target.closest("[data-i]");if(b)go(+b.dataset.i)});
+addEventListener("keydown",e=>{
+ const sg=e.target.closest&&e.target.closest(".seg");
+ if(sg&&(e.key==="ArrowLeft"||e.key==="ArrowRight")){const i=+e.target.dataset.card;if(isNaN(i))return;st[i]=e.key==="ArrowLeft"?"up":"dn";paint(i);relayout(true);cards[i].querySelector(`[data-dir=${st[i]}]`).focus();e.preventDefault();return}
+ if(e.key==="ArrowLeft")go(Math.max(0,cur()-1));if(e.key==="ArrowRight")go(Math.min(2,cur()+1))});
+function setNav(i){tb.forEach((b,k)=>b.setAttribute("aria-selected",k===i));dt.forEach((b,k)=>k===i?b.setAttribute("aria-current","true"):b.removeAttribute("aria-current"))}
+function tween(p){pos=p;for(let i=0;i<3;i++){const t=Math.min(1,Math.abs(p-i)),c=cards[i].style;c.opacity=1-.45*t;c.transform="scale("+(1-.03*t)+")"}fit(p)}
+// ── 滑動引擎：原生捲動（CSS scroll-snap）──
+// 第一張與最後一張無法真的捲到置中（捲動範圍有限），所以每張卡片的「停靠位置」要夾在 0 ~ 最大捲動量之間
+const snaps=()=>{const m=embla.scrollWidth-embla.clientWidth;return sl.map(e=>Math.min(m,Math.max(0,e.offsetLeft+e.offsetWidth/2-embla.clientWidth/2)))};
+let cur_=1,raf=0;const cur=()=>cur_;
+function frame(){raf=0;const x=embla.scrollLeft,S=snaps();
+ let p=x<=S[0]?0:x>=S[2]?2:x<S[1]?(x-S[0])/(S[1]-S[0]):1+(x-S[1])/(S[2]-S[1]);
+ tween(p);const best=Math.round(p);if(best!==cur_){cur_=best;setNav(best)}}
 embla.addEventListener("scroll",()=>{raf||(raf=requestAnimationFrame(frame))},{passive:true});
-const go=(i,smooth=true)=>embla.scrollTo({left:center(sl[i]),behavior:smooth?"smooth":"instant"});
-go(1,false);frame();
-document.addEventListener("click",e=>{const b=e.target.closest("[data-i]");if(b)go(+b.dataset.i)});
-addEventListener("keydown",e=>{if(e.key==="ArrowLeft")go(Math.max(0,cur-1));if(e.key==="ArrowRight")go(Math.min(sl.length-1,cur+1))});
+const go=(i,smooth=true)=>embla.scrollTo({left:snaps()[i],behavior:smooth?"smooth":"instant"});
+addEventListener("resize",()=>go(cur_,false));
+setNav(cur_);relayout(false);go(1,false);frame();
 </script>
 </body>
 </html>
