@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import useEmblaCarousel from "embla-carousel-react";
 
@@ -92,6 +92,49 @@ function PlainBadge({ status }: { status: Status }) {
   );
 }
 
+// 玻璃版與純 CSS 版的交叉淡入（draws：玻璃版是否要等引擎畫出第一幀）：純 CSS 版一直在底下。玻璃版掛上後要等引擎畫出第一幀
+// （元件會在自己身上標 data-glass-ready）才淡入，同時純 CSS 版淡出，所以不會看到突然冒出來。
+// 玻璃版移除時（開始滑動）純 CSS 版立刻回到 100%，不做過渡，避免兩邊都半透明的空窗。
+function Crossfade({ rich, plain, glass, className = "", draws = true }: { rich: boolean; plain: ReactNode; glass: ReactNode; className?: string; draws?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!rich || !el) {
+      setReady(false);
+      return;
+    }
+    // 分段控制靜止時就是 CSS 外觀（玻璃鏡片只在選項移動時才出現），掛上去下一幀就可以換；
+    // 標籤要等引擎畫出第一幀（data-glass-ready）。
+    if (!draws) {
+      const id = requestAnimationFrame(() => setReady(true));
+      return () => cancelAnimationFrame(id);
+    }
+    const check = () => setReady(!!el.querySelector("[data-glass-ready]"));
+    check();
+    const mo = new MutationObserver(check);
+    mo.observe(el, { attributes: true, attributeFilter: ["data-glass-ready"], subtree: true, childList: true });
+    return () => mo.disconnect();
+  }, [rich, draws]);
+  const on = rich && ready;
+  return (
+    <div ref={box} className={`grid ${className}`}>
+      <div
+        className="[grid-area:1/1]"
+        inert={on}
+        style={{ opacity: on ? 0 : 1, transition: on ? "opacity 0.25s ease-out" : "none" }}
+      >
+        {plain}
+      </div>
+      {rich && (
+        <div className="[grid-area:1/1]" inert={!on} style={{ opacity: on ? 1 : 0, transition: "opacity 0.25s ease-out" }}>
+          {glass}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Card({
   r, dir, onDir, cardRef, rich,
 }: {
@@ -123,11 +166,12 @@ function Card({
         </div>
 
         {/* 每張卡片各自的去程／返程（玻璃鏡片會滑過去） */}
-        {rich ? (
-          <GlassTabs aria-label={`政大 ${r.no} 路方向`} size="lg" value={dir} onValueChange={onDir} options={DIR_TABS} className="w-full *:flex-1" />
-        ) : (
-          <PlainDirTabs label={`政大 ${r.no} 路方向`} value={dir} onChange={onDir} />
-        )}
+        <Crossfade
+          rich={rich}
+          draws={false}
+          plain={<PlainDirTabs label={`政大 ${r.no} 路方向`} value={dir} onChange={onDir} />}
+          glass={<GlassTabs aria-label={`政大 ${r.no} 路方向`} size="lg" value={dir} onValueChange={onDir} options={DIR_TABS} className="w-full *:flex-1" />}
+        />
 
         <p className="mt-2.5 mb-0.5 text-[13px] opacity-70">
           {stops[0]} → {stops[stops.length - 1]}・{stops.length} 站
@@ -138,14 +182,18 @@ function Card({
               <li key={s} className="flex min-h-10 items-center gap-2.5 border-b border-[var(--line)] text-base last:border-b-0">
                 <i className="w-4 text-xs not-italic tabular-nums opacity-60">{k + 1}</i>
                 <span className="flex-1 whitespace-nowrap">{s}</span>
-                {here[k] &&
-                  (rich ? (
-                    <GlassBadge className={`w-[76px] text-white ${BADGE[here[k]]}`} dotColor="rgb(255 255 255 / .6)">
-                      {here[k]}
-                    </GlassBadge>
-                  ) : (
-                    <PlainBadge status={here[k]} />
-                  ))}
+                {here[k] && (
+                  <Crossfade
+                    rich={rich}
+                    className="shrink-0"
+                    plain={<PlainBadge status={here[k]} />}
+                    glass={
+                      <GlassBadge className={`w-[76px] text-white ${BADGE[here[k]]}`} dotColor="rgb(255 255 255 / .6)">
+                        {here[k]}
+                      </GlassBadge>
+                    }
+                  />
+                )}
               </li>
             ))}
           </ol>
