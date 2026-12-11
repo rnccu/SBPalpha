@@ -20,7 +20,7 @@ npm run build    # 產生 dist/index.html
 
 品牌範本頁：`ENTRY=specimen.html OUT=dist-spec npm run build`
 
-卡片示範頁（`demo/`）：原始碼在 `src/demo/`，改完執行 `npm run build:demo`，會把編譯好的單一檔案寫進 `public/demo/index.html`，再一起提交。玻璃元件是 [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)（MIT），原封不動放在 `src/components/liquid-glass/`，不要直接改裡面的檔案，只用 props 和 className 調整。
+卡片示範頁（`demo/`）：原始碼在 `src/demo/`，改完執行 `npm run build:demo`，會把編譯好的單一檔案寫進 `public/demo/index.html`，再一起提交。玻璃元件是 [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass)（MIT），原封不動放在 `src/components/liquid-glass/`，不要直接改裡面的檔案，只用 props 和 className 調整。唯一的本地修補是 `glass-badge.tsx` 的 `paused` 屬性（滑動中讓標籤的流動停住但維持玻璃，不卸載），升級套件時要記得保留。
 
 ## 部署
 

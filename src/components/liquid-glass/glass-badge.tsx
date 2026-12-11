@@ -27,6 +27,8 @@ export type GlassBadgeProps = {
   speed?: number
   /** Opacity of the tint over the backdrop (0–1). */
   tint?: number
+  /** LOCAL PATCH (not in upstream): freeze the flow without unmounting. Stays glass, keeps its last frame. */
+  paused?: boolean
   className?: string
 }
 
@@ -35,8 +37,14 @@ const OPTICS = (OPTION_UNITS * 1.35) / 120
 const HOVER_SPEED = 3.5
 const HOVER_ACCEL = 1.6
 
-export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, className = '' }: GlassBadgeProps) {
+export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, paused = false, className = '' }: GlassBadgeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  // LOCAL PATCH: read through a ref so toggling it never re-runs the effect below (no remount, no flash)
+  const pausedRef = useRef(paused)
+  pausedRef.current = paused
+  useEffect(() => {
+    if (!paused) getGlassEngine()?.wake()
+  }, [paused])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -82,7 +90,7 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       visible: false,
       step: (dt, reduced) => {
         still = reduced
-        if (reduced || !view.visible) return false
+        if (reduced || pausedRef.current || !view.visible) return false
         rate += ((hovered ? HOVER_SPEED : 1) - rate) * Math.min(1, dt * HOVER_ACCEL)
         offset += dt * speed * rate
         return true

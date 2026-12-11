@@ -178,7 +178,7 @@ function Card({
                 <span className="flex-1 whitespace-nowrap">{s}</span>
                 {/* 狀態標籤永遠是玻璃版，不與純 CSS 版切換，避免效果斷層 */}
                 {here[k] && (
-                  <GlassBadge className={`w-[76px] shrink-0 text-white ${BADGE[here[k]]}`} dotColor="rgb(255 255 255 / .6)">
+                  <GlassBadge paused={!rich} className={`w-[76px] shrink-0 text-white ${BADGE[here[k]]}`} dotColor="rgb(255 255 255 / .6)">
                     {here[k]}
                   </GlassBadge>
                 )}
