@@ -8,7 +8,6 @@
   --line: rgb(0 0 0 / 0.08);
   --blue: #23417d;
   --red: #be3c32;
-  --amber: #d99a1e;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -19,7 +18,6 @@
     --line: rgb(255 255 255 / 0.1);
     --blue: #3b5fa8;
     --red: #d4574c;
-    --amber: #e0a526;
   }
 }
 

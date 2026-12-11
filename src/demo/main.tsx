@@ -52,29 +52,6 @@ const MODE_TABS = [
 // 停靠中、進站中＝車就在這站，用政大紅；將進站＝還沒到，用政大藍
 const BADGE: Record<Status, string> = { 停靠中: "bg-[var(--red)]", 進站中: "bg-[var(--red)]", 將進站: "bg-[var(--blue)]" };
 
-// ── 背景：三條平塗色的路線與站點，讓玻璃有東西可以折射（套件規定背景只能是純色 DOM，不能用漸層或圖片）──
-function Backdrop() {
-  const lines = [
-    { top: 96, color: "var(--blue)" },
-    { top: 232, color: "var(--red)" },
-    { top: 368, color: "var(--amber)" },
-  ];
-  return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-      {lines.map((l, k) => (
-        <div key={k} className="absolute inset-x-0 flex items-center" style={{ top: l.top, height: 24 }}>
-          <span className="absolute inset-x-0 h-3" style={{ background: l.color }} />
-          <div className="relative flex w-full justify-around" style={{ paddingLeft: k * 24 }}>
-            {Array.from({ length: 8 }, (_, i) => (
-              <span key={i} className="size-6 rounded-full border-[5px] bg-[var(--bg)]" style={{ borderColor: l.color }} />
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function Card({ r, dir, onDir, cardRef }: { r: Route; dir: Dir; onDir: (d: Dir) => void; cardRef: (el: HTMLDivElement | null) => void }) {
   const stops = r[dir];
   const here = r.here[dir];
@@ -248,7 +225,6 @@ function App() {
       </div>
 
       <div className="relative">
-        <Backdrop />
         {/* 只裁切左右：上下不裁，玻璃卡片的陰影才不會被切掉 */}
         <div ref={(el) => { viewport.current = el; emblaRef(el); }} className="viewport overflow-x-clip overscroll-x-contain">
           <div className="flex touch-pan-y items-start select-none [backface-visibility:hidden]">
